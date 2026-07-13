@@ -10,7 +10,7 @@ or pass --repo-dir. The --config yaml must match the --ckpt checkpoint.
 import argparse
 import sys
 from pathlib import Path
-
+import soundfile as sf
 import torch
 import torchaudio
 
@@ -22,13 +22,15 @@ SR = 24000
 def main():
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("--input-dir", type=Path, required=True)
+    ap.add_argument("--max-duration", type=float, default=30.0)
+    ap.add_argument("--min-duration", type=float, default=1.0)
     ap.add_argument("--output-dir", type=Path, required=True)
     ap.add_argument("--config", type=Path, required=True, help="WavTokenizer yaml")
     ap.add_argument("--ckpt", type=Path, required=True, help="matching .ckpt")
     ap.add_argument("--repo-dir", type=Path, help="WavTokenizer checkout root")
     ap.add_argument("--bandwidth-id", type=int, default=0)
     ap.add_argument("--device", default="cuda" if torch.cuda.is_available() else "cpu")
-    ap.add_argument("--overwrite", action="store_true")
+    # ap.add_argument("--overwrite", action="store_true")
     args = ap.parse_args()
 
     if args.repo_dir:
@@ -49,10 +51,13 @@ def main():
 
     for i, path in enumerate(files, 1):
         dst = args.output_dir / f"{path.stem}.txt"
-        if dst.exists() and not args.overwrite:
-            print(f"[{i}/{len(files)}] skip {path.name} (exists)")
+        # if dst.exists() and not args.overwrite:
+        #     print(f"[{i}/{len(files)}] skip {path.name} (exists)")
+        #     continue
+        info = sf.info(path)
+        if not (args.min_duration <= info.duration <= args.max_duration):
+            print(f"[{i}/{len(files)}] Audio too long or too short ({info.duration:.2f}s).")
             continue
-
         wav, sr = torchaudio.load(path)
         wav = convert_audio(wav, sr, SR, 1).to(args.device)
         with torch.no_grad():
